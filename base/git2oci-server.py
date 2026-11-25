@@ -56,12 +56,12 @@ class KubePodCmd:
 
 class ProcessSourceChange:
 
-    __hydrate:str        = os.environ.get('GIT2OCI_DEHYDRATION_PATHNAME', './hydrate')
-    __imageRegistry:str  = os.environ.get('GIT2OCI_IMAGE_REGISTRY', '')
-    __imagePathRe:str    = re.sub(r"(^['\"]|['\"]$)", '', os.environ.get('GIT2OCI_IMAGE_PATH_RE', '')) # might be quoted
-    __pusherImage:str    = os.environ.get('GIT2OCI_PUSHER_IMAGE', '')
-    __runnerImage:str    = os.environ.get('GIT2OCI_RUNNER_IMAGE', '')
-    __targetRegistry:str = os.environ.get('GIT2OCI_TARGET_REGISTRY', '')
+    __hydrate:str        =                                os.environ.get('GIT2OCI_DEHYDRATION_PATHNAME', './hydrate')
+    __imageRegistry:str  =                                os.environ.get('GIT2OCI_IMAGE_REGISTRY'      , ''         )
+    __imagePathRe:str    = re.sub(r"(^['\"]|['\"]$)", '', os.environ.get('GIT2OCI_IMAGE_PATH_RE'       , ''         )) # might be quoted
+    __pusherImage:str    =                                os.environ.get('GIT2OCI_PUSHER_IMAGE'        , ''         )
+    __runnerImage:str    =                                os.environ.get('GIT2OCI_RUNNER_IMAGE'        , ''         )
+    __targetRegistry:str =                                os.environ.get('GIT2OCI_TARGET_REGISTRY'     , ''         )
     __runnerCmd:str      = 'mkdir /tmp/git2oci; cd /tmp/git2oci; curl -s {archive} | tar zxf -; exec {path} {cluster} {namespace}'
 
     def __initRevision(self, metadata:dict) -> None: # path from event/GitRepository CR overrides path in git tag build ID!
@@ -75,7 +75,7 @@ class ProcessSourceChange:
         self.imagePath:str         = metadataImagePath if metadataImagePath else semVerBuildNo.replace('.', '/')
         self.summary:str           = metadata['summary']
         self.targetImg:str         = f'oci://{self.__targetRegistry}/{self.imagePath}:{imageTag}'
-        assert   self.imagePath, f'cannot extract path for OCI image in registry from event metadata {metadata}'
+        assert self.imagePath, f'cannot extract path for OCI image in registry from event metadata {metadata}'
         assert   re.match(self.__imagePathRe, self.imagePath) \
                , f'image path {self.imagePath} in revision {self.gitRef} does not match {self.__imagePathRe}'
 
@@ -84,11 +84,12 @@ class ProcessSourceChange:
         assert self.__pusherImage   and self.__runnerImage   , 'runner or pusher image configuration missing from environment'
         self.__requestHandler:JsonPostHandler = requestHandler
         try:
-            self.kind:str      = jsonRequest['involvedObject']['kind']
-            self.artifact:str  = jsonRequest['involvedObject']['name']
-            self.eventUid:str  = jsonRequest['involvedObject']['uid' ]
-            self.__initRevision( jsonRequest['metadata'      ]        )
-            self.reason:str    = jsonRequest['reason'        ]
+            self.kind:str      =          jsonRequest['involvedObject']['kind'      ] \
+                                 + '.' +  jsonRequest['involvedObject']['apiVersion'].split('/')[0]
+            self.artifact:str  =          jsonRequest['involvedObject']['name'      ]
+            self.eventUid:str  =          jsonRequest['involvedObject']['uid'       ]
+            self.__initRevision(          jsonRequest['metadata'      ]                            )
+            self.reason:str    =          jsonRequest['reason'        ]
         except KeyError as e:
             self.__requestHandler.errorReponse(f'Server error invalid/incomplete request {jsonRequest}: {str(e)}', 500)
             raise RuntimeError(f'invalid/incomplete request {jsonRequest}: {str(e)}') from e
@@ -113,7 +114,7 @@ class ProcessSourceChange:
 
     def __runRequest(self) -> None:
         jsonPath:str       = '"jsonpath={.spec.url}!!{.status.artifact.url}"'
-        repo, archive      = self.__runCmd(f'kubectl get -o {jsonPath} {self.kind} {self.artifact}').split('!!')
+        repo, archive      = self.__runCmd(f'kubectl get -o {jsonPath} {self.kind}/{self.artifact}').split('!!')
         cluster, namespace = self.__runnerArgs()
         assert   self.imagePath.split('/')[-1] == repo.split('/')[-1].split('.')[0] \
                , f'git repository name {self.imagePath} from event does not correlate to build ID in revision {self.gitRef}'

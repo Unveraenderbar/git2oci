@@ -39,24 +39,21 @@ fluxUrl="${GITHUB_PROXY_URL:-https://github.com}/fluxcd/flux2/releases/download/
 
 # Binary officially distributed by cuelang as of v0.17.1 has vulnerabilities to CVE-2026-39821 and CVE-2026-56857,
 # which can be mitigated by compiling cue v0.18.0-rc.3 from sources w/ go1.27.3
-#cueUrl="${GITHUB_PROXY_URL:-https://github.com}/cue-lang/cue/releases/download/v0.17.1/cue_v0.17.1_linux_amd64.tar.gz"
-
-# Binary officially distributed by cuelang as of v0.17.1 has vulnerabilities to CVE-2026-39821 and CVE-2026-56857,
-# which can be mitigated by compiling cue v0.18.0-rc.3 from sources w/ go1.27.3
-#cueUrl="${GITHUB_PROXY_URL:-https://github.com}/cue-lang/cue/releases/download/v0.17.1/cue_v0.17.1_linux_amd64.tar.gz"
+cueUrl="${GITHUB_PROXY_URL:-https://github.com}/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz"
 
 set -euxo pipefail
 
 if [ -z "$(podman images --noheading "$targetImg")" ]; then # trigger rebuild of target image by deleting it
-    buildah rm "$targetName" || true
+    buildah rm "$targetName"            || true
     buildah rmi "$baseImg" "$targetImg" || true
     buildah from --name "$targetName" "$baseImg"
     ${TZ:+buildah config --env TZ="$TZ" "$targetName"}
     ${https_proxy:+buildah config --env https_proxy="$https_proxy" "$targetName"}
-    buildah add --chmod 0555 "$targetName" "${CUE_SOURCE_PATH:-$HOME/go/bin/cue}" /usr/local/bin/cue
+    #buildah add --chmod 0555 "$targetName" "${CUE_SOURCE_PATH:-$HOME/go/bin/cue}" /usr/local/bin/cue
     buildah run "$targetName" sh -exc \
             "$pkgInstall $targetPackages
              curl -sk $fluxUrl    | tar -oxzf - -C /usr/local/bin flux
+             curl -sk $cueUrl     > /usr/local/bin/cue     && chmod 0555 /usr/local/bin/cue
              curl -sk $kubectlUrl > /usr/local/bin/kubectl && chmod 0555 /usr/local/bin/kubectl
              echo podman:1001140000:5000 > /etc/subgid
              echo podman:1001140000:5000 > /etc/subuid"
