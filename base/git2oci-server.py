@@ -97,12 +97,14 @@ class ProcessSourceChange:
         self.result:dict       = {  'status' : 'success'
                                   , 'message': f'artifact {self.artifact} new ref {self.gitRef}, {action}'}
 
-    def __runCmd(self, cmd:str, inputBytes:bytes=b'') -> str:
+    def __runCmd(self, cmd:str, inputBytes:bytes=b'', emptyOutputAllowed:bool=False) -> str:
         args, result                       = SHELL_CMD + ['-c', cmd], None
         self.__requestHandler.log_message(f'running command ({len(inputBytes)} characters input): {cmd}')
         result:subprocess.CompletedProcess = subprocess.run(args, bufsize=0, capture_output=True, check=False, input=inputBytes)
         if result.returncode:
             raise RuntimeError(f'command {cmd} failed (exit code {result.returncode}): {result.stderr.decode("utf-8")}')
+        if not result.stdout and not emptyOutputAllowed:
+            raise RuntimeError(f'command {cmd} resulted in empty output (error output {result.stderr.decode("utf-8")})')
         return result.stdout.decode('utf-8')
 
     def __runnerArgs(self) -> tuple[str]: # constrain paths to valid project+cluster+namespace combinations?
